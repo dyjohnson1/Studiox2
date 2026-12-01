@@ -6,10 +6,12 @@ const session = require('express-session');
 
 const store = require('./store');
 const auth = require('./auth');
+const { FileStore, getSecret } = require('./session-store');
 const seriesRoutes = require('./routes/series');
 const worksRoutes = require('./routes/works');
 const usersRoutes = require('./routes/users');
 const uploadRoutes = require('./routes/upload');
+const backupRoutes = require('./routes/backup');
 const settingsRoutes = require('./routes/settings');
 const exhibitionsRoutes = require('./routes/exhibitions');
 const acquireRoutes = require('./routes/acquire');
@@ -26,18 +28,25 @@ auth.seedDefaultAdmin();
 
 const app = express();
 
+// Render (and most hosts) terminate HTTPS at a proxy; trust it so secure
+// cookies and client IPs work correctly.
+app.set('trust proxy', 1);
+
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 app.use(
   session({
     name: 'xhs.sid',
-    secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+    store: new FileStore(),
+    secret: getSecret(),
+    rolling: true, // extend the session while the admin is active
     resave: false,
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
       sameSite: 'lax',
+      secure: 'auto', // secure cookie over HTTPS, plain over http://localhost
       maxAge: 1000 * 60 * 60 * 8, // 8 hours
     },
   })
@@ -45,13 +54,35 @@ app.use(
 
 // ---------- Auth endpoints (public) ----------
 
+// Simple in-memory login throttle: 10 failed attempts per IP per 15 minutes.
+const FAIL_WINDOW_MS = 15 * 60 * 1000;
+const MAX_FAILS = 10;
+const failures = new Map(); // ip -> { count, resetAt }
+
+function throttled(ip) {
+  const f = failures.get(ip);
+  if (!f) return false;
+  if (Date.now() > f.resetAt) { failures.delete(ip); return false; }
+  return f.count >= MAX_FAILS;
+}
+function recordFailure(ip) {
+  const f = failures.get(ip);
+  if (!f || Date.now() > f.resetAt) failures.set(ip, { count: 1, resetAt: Date.now() + FAIL_WINDOW_MS });
+  else f.count += 1;
+}
+
 // POST /api/login
 app.post('/api/login', (req, res) => {
+  if (throttled(req.ip)) {
+    return res.status(429).json({ error: 'Too many failed attempts. Try again in 15 minutes.' });
+  }
   const { username, password } = req.body || {};
   const user = auth.verifyCredentials(username, password);
   if (!user) {
+    recordFailure(req.ip);
     return res.status(401).json({ error: 'Invalid username or password.' });
   }
+  failures.delete(req.ip);
   req.session.userId = user.id;
   req.session.username = user.username;
   res.json({ ok: true, user: { id: user.id, username: user.username } });
@@ -71,6 +102,7 @@ app.get('/api/me', (req, res) => {
     return res.json({
       authenticated: true,
       user: { id: req.session.userId, username: req.session.username },
+      defaultPassword: auth.isDefaultPassword(req.session.userId),
     });
   }
   res.json({ authenticated: false });
@@ -84,6 +116,7 @@ app.use('/api/series', auth.requireAuth, seriesRoutes);
 app.use('/api/works', auth.requireAuth, worksRoutes);
 app.use('/api/users', auth.requireAuth, usersRoutes);
 app.use('/api/upload', auth.requireAuth, uploadRoutes);
+app.use('/api/backup', auth.requireAuth, backupRoutes);
 app.use('/api/settings', auth.requireAuth, settingsRoutes);
 app.use('/api/exhibitions', auth.requireAuth, exhibitionsRoutes);
 app.use('/api/acquire', auth.requireAuth, acquireRoutes);

@@ -15,6 +15,10 @@
   <p class="page-sub">Manage everything on the site — homepage, exhibitions, acquire, archive, and writings.</p>
 
   <div class="msg" id="msg"></div>
+  <div class="msg error" id="pwWarn" style="display:none;">
+    You are still using the default password (<code>changeme</code>). Anyone who knows it can edit this site.
+    <a href="/admin/access-control.html" style="text-decoration:underline;">Change it now →</a>
+  </div>
 
   <!-- HOMEPAGE / HERO -->
   <div class="section-label" style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
@@ -60,6 +64,12 @@
 
   <!-- ACCESS -->
   <div class="section-label" style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
+    <span>Backup</span>
+    <a class="btn small secondary" href="/api/backup" download>Download Backup (.tar)</a>
+  </div>
+  <p class="hint" style="margin-bottom:20px;">All content and uploaded media. Passwords are not included.</p>
+
+  <div class="section-label" style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
     <span>Access Control</span>
     <a class="btn small secondary" href="/admin/access-control.html">Manage Users</a>
   </div>
@@ -75,6 +85,9 @@
     const user = await requireSession();
     if (!user) return;
     renderBar('dashboard', user);
+    API.get('/api/me').then((me) => {
+      if (me && me.defaultPassword) document.getElementById('pwWarn').style.display = 'block';
+    }).catch(() => {});
     await Promise.all([
       loadHero(), loadExhibitions(), loadAcquire(),
       loadSeries().then(loadWorks), loadWritings(),

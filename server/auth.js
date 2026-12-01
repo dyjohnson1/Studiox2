@@ -134,7 +134,15 @@ function requireAuth(req, res, next) {
   return res.redirect('/admin/login.html');
 }
 
+// True if this account still uses the shipped default password.
+function isDefaultPassword(id) {
+  const user = findById(id);
+  if (!user) return false;
+  return bcrypt.compareSync(DEFAULT_ADMIN_PASSWORD, user.passwordHash);
+}
+
 module.exports = {
+  isDefaultPassword,
   seedDefaultAdmin,
   verifyCredentials,
   findById,

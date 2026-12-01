@@ -18,6 +18,12 @@
         data = await res.json().catch(() => null);
       }
       if (!res.ok) {
+        // Session expired/invalid: send the user to login instead of failing silently.
+        if (res.status === 401 && !/\/api\/(login|me)$/.test(url)
+            && !window.location.pathname.endsWith('/login.html')) {
+          window.location.href = '/admin/login.html?expired=1';
+          throw new Error('Your session expired. Please log in again.');
+        }
         const msg = (data && data.error) || `Request failed (${res.status})`;
         const err = new Error(msg);
         err.status = res.status;

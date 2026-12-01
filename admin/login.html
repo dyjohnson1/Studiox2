@@ -30,6 +30,10 @@
 <script>
   const { API, showMsg } = window.Admin;
 
+  if (new URLSearchParams(location.search).get('expired')) {
+    showMsg('Your session expired. Please log in again to continue.', 'error');
+  }
+
   // If already logged in, skip to dashboard.
   API.get('/api/me').then((me) => {
     if (me && me.authenticated) window.location.href = '/admin/dashboard.html';

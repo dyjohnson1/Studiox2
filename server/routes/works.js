@@ -135,16 +135,7 @@ function sanitize(body) {
 
 // Delete image files that are no longer referenced by a work.
 function deleteImageFiles(paths) {
-  paths.forEach((p) => {
-    try {
-      // p is like /uploads/works/xyz.jpg -> resolve to disk path
-      const rel = p.replace(/^\/+/, '');
-      const disk = path.join(__dirname, '..', '..', rel);
-      if (fs.existsSync(disk)) fs.unlinkSync(disk);
-    } catch (err) {
-      console.error('[works] Failed to delete image', p, err.message);
-    }
-  });
+  store.deleteUploads(paths);
 }
 
 // GET /api/works - list all works (optionally ?seriesId=)

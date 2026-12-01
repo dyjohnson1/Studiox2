@@ -27,13 +27,7 @@ function nextOrder(items) {
   return items.length ? Math.max(...items.map((i) => i.order || 0)) + 1 : 1;
 }
 function deleteImageFiles(paths) {
-  paths.forEach((p) => {
-    try {
-      if (!p) return;
-      const disk = path.join(__dirname, '..', '..', p.replace(/^\/+/, ''));
-      if (fs.existsSync(disk)) fs.unlinkSync(disk);
-    } catch (e) { /* ignore */ }
-  });
+  store.deleteUploads(paths);
 }
 
 // Normalize a media array of {type,path,order,isHero}, one hero, cap at MAX_MEDIA.
