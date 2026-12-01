@@ -24,6 +24,21 @@ const PORT = process.env.PORT || 3000;
 
 // Make sure data/ and uploads/ exist and seed a default admin if needed.
 store.ensureDirs();
+console.log(`[storage] data dir:    ${store.DATA_DIR}${process.env.DATA_DIR ? '' : '  (DATA_DIR not set; using default)'}`);
+console.log(`[storage] uploads dir: ${store.UPLOADS_DIR}${process.env.UPLOADS_DIR ? '' : '  (UPLOADS_DIR not set; using default)'}`);
+if (process.env.RENDER && (!process.env.DATA_DIR || !process.env.UPLOADS_DIR)) {
+  console.warn('[storage] WARNING: running on Render without DATA_DIR and UPLOADS_DIR. ' +
+    'Content and logins will be erased on every deploy. Set both to paths inside the disk mount.');
+}
+try {
+  const fsx = require('fs');
+  if (process.env.RENDER && fsx.statSync(store.DATA_DIR).dev === fsx.statSync('/').dev) {
+    console.warn('[storage] WARNING: DATA_DIR is on the temporary filesystem, not on a mounted disk. ' +
+      'Check the disk Mount Path and that DATA_DIR sits inside it. Data will be lost on deploy.');
+  } else if (process.env.RENDER) {
+    console.log('[storage] OK: DATA_DIR is on a separate mounted disk.');
+  }
+} catch (e) { /* diagnostics only */ }
 auth.seedDefaultAdmin();
 
 const app = express();
