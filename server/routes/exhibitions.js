@@ -20,6 +20,12 @@ function save(data) { store.writeJSON(FILE, data); }
 function slugify(t) {
   return String(t).toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
+function uniqueSlug(base, items, excludeId) {
+  let slug = base || 'item';
+  let n = 2;
+  while (items.some((i) => i.slug === slug && i.id !== excludeId)) slug = base + '-' + n++;
+  return slug;
+}
 function nextOrder(items) {
   return items.length ? Math.max(...items.map((i) => i.order || 0)) + 1 : 1;
 }
@@ -101,7 +107,7 @@ router.post('/', (req, res) => {
     const data = load();
     const exhibition = {
       id: uuidv4(),
-      slug: slugify(clean.title),
+      slug: uniqueSlug(slugify(clean.title), data.exhibitions, null),
       ...clean,
       order: nextOrder(data.exhibitions),
       createdAt: new Date().toISOString(),
@@ -124,7 +130,7 @@ router.put('/:id', (req, res) => {
     if (found.image && !oldPaths.includes(found.image)) oldPaths.push(found.image);
     const clean = sanitize(req.body);
     Object.assign(found, clean, {
-      slug: slugify(clean.title),
+      slug: uniqueSlug(slugify(clean.title), data.exhibitions, found.id),
       updatedAt: new Date().toISOString(),
     });
     if (Object.prototype.hasOwnProperty.call(req.body, 'order')) {

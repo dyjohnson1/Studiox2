@@ -576,5 +576,120 @@ footer{
     rm.textContent=ex?'Read less':'Read more';
   });}
 </script>
+
+<!-- Load the Acquire item named in ?work= from the CMS. Without ?work= (or with
+     an empty CMS) the original demo page above is left untouched. -->
+<script src="media-carousel.js"></script>
+<script>
+(function(){
+  var key=new URLSearchParams(location.search).get('work');
+  if(!key) return;
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  var MEDIUM={'painting':'Painting','sculpture':'Sculpture','works-on-paper':'Works on paper'};
+
+  fetch('/api/public/acquire').then(function(r){if(!r.ok)throw new Error('api');return r.json();}).then(function(d){
+    var list=(d&&d.items)||[];
+    if(!list.length) return; // CMS empty: keep demo content
+    var it=list.filter(function(i){return i.slug===key||i.id===key;})[0];
+    if(!it){
+      if(typeof works!=='undefined' && works[key]) return; // legacy demo slug
+      document.querySelector('main').innerHTML=
+        '<div class="product"><div><a href="acquire.html" class="p-back">← Acquire</a>'+
+        '<h1 class="p-title">Work not found</h1>'+
+        '<div class="p-desc">We could not find that work. <a href="acquire.html">See all available works</a>.</div></div></div>';
+      document.title='Work not found — Xavier Haughton Studios';
+      return;
+    }
+
+    document.title=it.title+' — Acquire — Xavier Haughton Studios';
+    document.querySelector('.p-title').textContent=it.title;
+    var series=document.querySelector('.p-series'); if(series) series.remove();
+
+    // Meta rows (drop any row that has no data).
+    var dims=it.dimensions||{};
+    var dimStr=[dims.height,dims.width,dims.depth].filter(function(v){return v!=null;}).join(' × ');
+    if(dimStr) dimStr+=' in';
+    var materials=(it.materials||[]).join(', ')||MEDIUM[it.mediumType]||'';
+    var rows=document.querySelectorAll('.p-meta .row');
+    var vals=[
+      ['Medium',materials],
+      [it.category==='edition'?'Edition':'Type',it.category==='edition'?'Edition / Multiple':'Original work'],
+      ['Dimensions',dimStr],
+      ['Year','']
+    ];
+    rows.forEach(function(row,i){
+      if(!vals[i]||!vals[i][1]){row.remove();return;}
+      row.children[0].textContent=vals[i][0];
+      row.children[1].textContent=vals[i][1];
+    });
+
+    // Price + action button.
+    var st=(it.status||'').toLowerCase();
+    var priceEl=document.querySelector('.p-price');
+    var oldBtn=document.getElementById('acquireBtn');
+    var btn=oldBtn.cloneNode(false); // drops the demo click handlers
+    oldBtn.replaceWith(btn);
+    btn.id='acquireBtn';
+    var ship=document.querySelector('.p-ship');
+    var canBuy=it.category==='edition' && it.price && st!=='sold out' && st!=='inquire';
+    if(st==='sold out'){
+      priceEl.style.display='none';
+      btn.textContent='Sold Out'; btn.disabled=true; btn.style.opacity='.5'; btn.style.cursor='default';
+      if(ship) ship.style.display='none';
+    } else if(canBuy){
+      priceEl.textContent=it.price; priceEl.style.display='';
+      btn.textContent='Acquire';
+      // Keep the cart drawer in step with this item.
+      var lt=document.querySelector('.drawer .ln-t'), lm=document.querySelector('.drawer .ln-m'),
+          lp=document.querySelector('.drawer .ln-p'), sub=document.querySelector('.drawer .subtotal span:last-child');
+      if(lt) lt.textContent=it.title; if(lm) lm.textContent=it.details||''; if(lp) lp.textContent=it.price; if(sub) sub.textContent=it.price;
+      btn.addEventListener('click',function(){ if(window.xhsAddToCart)window.xhsAddToCart(); openDrawer(); });
+    } else {
+      priceEl.style.display='none';
+      btn.textContent='Inquire about this work';
+      btn.addEventListener('click',function(){ location.href='contact.html?work='+encodeURIComponent(it.title); });
+      if(ship) ship.style.display='none';
+    }
+
+    // Description.
+    var desc=document.getElementById('pDesc');
+    if(it.details){
+      document.getElementById('descText').textContent=it.details;
+      document.getElementById('descText').classList.remove('collapsed');
+      var rm=document.getElementById('readMore'); if(rm) rm.style.display='none';
+    } else if(desc){ desc.remove(); }
+
+    // Media carousel (images + videos), images open the lightbox.
+    var media=(it.media&&it.media.length)?it.media:(it.image?[{type:'image',path:it.image}]:[]);
+    var holder=document.getElementById('pImage');
+    var fresh=holder.cloneNode(false); // drops the demo lightbox handler
+    holder.replaceWith(fresh);
+    fresh.classList.add('in'); // make sure the replacement is visible (reveal-on-scroll)
+    if(media.length){
+      fresh.style.background='#ecebe8'; fresh.style.cursor='default';
+      XHSCarousel.mount(fresh,media,{onImageClick:function(p){
+        var big=document.querySelector('#lightbox .big');
+        big.style.background='#fff';
+        big.innerHTML='<img src="'+esc(p)+'" alt="" style="width:100%;height:100%;object-fit:contain;">';
+        document.getElementById('lightbox').classList.add('open');
+      }});
+    } else { fresh.style.cursor='default'; }
+
+    // "Explore more works": other CMS items.
+    var others=list.filter(function(i){return i.id!==it.id;}).slice(0,3);
+    var rel=document.querySelector('.related');
+    if(rel){
+      if(!others.length){ rel.remove(); }
+      else{
+        rel.querySelector('.rel-grid').innerHTML=others.map(function(o){
+          var bg=o.image?'background:#ecebe8 url(\''+esc(o.image)+'\') center/cover;':'background:linear-gradient(160deg,#43392f,#191512);';
+          return '<a class="rel-item" href="product-detail.html?work='+esc(o.slug||o.id)+'"><div class="img"><div style="'+bg+'"></div></div>'+
+            '<div class="t">'+esc(o.title)+'</div><div class="m">'+esc(o.details||'')+'</div></a>';
+        }).join('');
+      }
+    }
+  }).catch(function(){ /* keep demo content if the API is unreachable */ });
+})();
+</script>
 </body>
 </html>
