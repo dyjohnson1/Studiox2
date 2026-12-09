@@ -30,12 +30,8 @@
 
     <div class="field">
       <label>Hero Image</label>
-      <div class="img-slots" style="grid-template-columns:1fr;max-width:520px;">
-        <div class="img-slot" id="heroSlot" style="aspect-ratio:16/9;"><div class="slot-empty">No image</div></div>
-      </div>
-      <input type="file" id="heroFile" accept="image/jpeg,image/png,image/webp" style="margin-top:12px;">
-      <div class="uploading" id="heroStatus"></div>
-      <div class="hint">Full-bleed on the homepage. Large landscape image works best.</div>
+      <div id="rpMount"></div>
+      <div class="hint">Drag to position, use the slider to zoom. The previews show how it crops on a phone. Large landscape images look best.</div>
     </div>
 
     <div class="actions">
@@ -47,61 +43,44 @@
 
 <script src="/admin/assets/admin.js"></script>
 <script>
-  const { API, requireSession, renderBar, showMsg, escapeHtml } = window.Admin;
-  let heroImage = null;
+  const { API, requireSession, renderBar, showMsg, createRepositioner } = window.Admin;
+  let rp = null;
 
   (async function init() {
     const user = await requireSession();
     if (!user) return;
     renderBar('hero', user);
-    wireUpload();
+    rp = createRepositioner({
+      mount: document.getElementById('rpMount'),
+      maxSize: 2400,
+      onError: (m) => showMsg(m, 'error'),
+      frames: [
+        { label: 'Homepage hero (desktop)', ratio: '16 / 10', width: 640, main: true },
+        { label: 'Phone', ratio: '9 / 16', width: 150 },
+      ],
+    });
     await load();
     document.getElementById('heroForm').addEventListener('submit', save);
   })();
-
-  function renderImg() {
-    const slot = document.getElementById('heroSlot');
-    if (heroImage) {
-      slot.innerHTML = '<img src="' + escapeHtml(heroImage) + '" alt="">' +
-        '<div class="slot-tools"><span>Hero image</span>' +
-        '<button type="button" id="rm">Remove</button></div>';
-      slot.querySelector('#rm').addEventListener('click', () => { heroImage = null; renderImg(); });
-    } else {
-      slot.innerHTML = '<div class="slot-empty">No image</div>';
-    }
-  }
-
-  function wireUpload() {
-    document.getElementById('heroFile').addEventListener('change', async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const status = document.getElementById('heroStatus');
-      status.textContent = 'Uploading…';
-      try {
-        const fd = new FormData(); fd.append('image', file);
-        const res = await API.upload('/api/upload', fd);
-        heroImage = res.path; renderImg(); status.textContent = '';
-      } catch (err) { status.textContent = ''; showMsg(err.message, 'error'); }
-      e.target.value = '';
-    });
-  }
 
   async function load() {
     try {
       const { settings } = await API.get('/api/settings');
       document.getElementById('heroTitle').value = settings.heroTitle || '';
       document.getElementById('heroMeta').value = settings.heroMeta || '';
-      heroImage = settings.heroImage || null;
-      renderImg();
+      const pos = settings.heroPos || {};
+      rp.set(settings.heroImage ? { path: settings.heroImage, x: pos.x, y: pos.y, zoom: pos.zoom } : null);
     } catch (e) { showMsg('Could not load hero settings.', 'error'); }
   }
 
   async function save(e) {
     e.preventDefault();
+    const h = rp.get();
     const payload = {
       heroTitle: document.getElementById('heroTitle').value.trim(),
       heroMeta: document.getElementById('heroMeta').value.trim(),
-      heroImage: heroImage,
+      heroImage: h ? h.path : null,
+      heroPos: h ? { x: h.x, y: h.y, zoom: h.zoom } : { x: 50, y: 50, zoom: 1 },
     };
     try {
       await API.put('/api/settings', payload);

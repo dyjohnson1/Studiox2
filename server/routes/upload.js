@@ -89,11 +89,13 @@ router.post('/', (req, res) => {
         return null;
       }
 
+      // Optional ?max=<pixels> lets hero images keep more resolution (800-3000, default 1600).
+      const maxSide = Math.min(3000, Math.max(800, parseInt(req.query.max, 10) || 1600));
       let pipeline = sharp(file.buffer, { failOn: 'none' }).rotate();
       const crop = cropParts();
       if (crop) pipeline = pipeline.extract(crop);
       await pipeline
-        .resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+        .resize(maxSide, maxSide, { fit: 'inside', withoutEnlargement: true })
         .jpeg({ quality: 82, progressive: true, mozjpeg: true })
         .toFile(diskPath);
 

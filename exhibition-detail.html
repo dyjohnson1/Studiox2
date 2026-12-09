@@ -463,20 +463,20 @@ footer{
 
 <!-- Load the exhibition named in ?ex= from the CMS. Without ?ex= (or with an
      empty CMS) the original demo page above is left untouched. -->
-<script src="media-carousel.js"></script>
+<script src="xhs-hero.js"></script>
+<script src="exhibition-view.js"></script>
 <script>
 (function(){
   var key=new URLSearchParams(location.search).get('ex');
   if(!key) return;
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
-  function cap(s){return s?s.charAt(0).toUpperCase()+s.slice(1):'';}
 
   fetch('/api/public/exhibitions').then(function(r){if(!r.ok)throw new Error('api');return r.json();}).then(function(d){
     var list=(d&&d.exhibitions)||[];
     if(!list.length) return; // CMS empty: keep demo content
     var x=list.filter(function(e){return e.slug===key||e.id===key;})[0];
     var main=document.querySelector('main');
-
+    main.style.paddingTop='110px';
     if(!x){
       main.innerHTML='<a href="exhibitions.html" class="exh-back">← Exhibitions</a>'+
         '<div class="exh-detail"><div><h1>Exhibition not found</h1>'+
@@ -484,37 +484,8 @@ footer{
       document.title='Exhibition not found — Xavier Haughton Studios';
       return;
     }
-
     document.title=x.title+' — Exhibitions — Xavier Haughton Studios';
-    document.querySelector('.exh-detail h1').textContent=x.title;
-
-    var tag=document.querySelector('.exh-status-tag');
-    if(x.status){tag.textContent=cap(x.status);}else{tag.remove();}
-
-    // Remove the demo essay; the CMS has no long-form text for exhibitions.
-    var essay=document.querySelector('.exh-detail .essay'); if(essay) essay.remove();
-
-    // Side blocks: keep Venue + Dates (filled from the CMS), drop the demo works/press.
-    document.querySelectorAll('.exh-side .blk').forEach(function(b){
-      var h=(b.querySelector('h4')||{}).textContent||'';
-      var v=b.querySelector('.v');
-      if(h==='Venue'){
-        var venue=[x.venue,x.location].filter(Boolean).map(esc).join('<br>');
-        if(venue) v.innerHTML=venue; else b.remove();
-      } else if(h==='Dates'){
-        var dt=x.dateLabel||(x.year?String(x.year):'');
-        if(dt) v.textContent=dt; else b.remove();
-      } else { b.remove(); }
-    });
-    var ew=document.querySelector('.exh-works'); if(ew) ew.remove();
-
-    // Gallery (up to 15 images/videos) in the hero area.
-    var media=(x.media&&x.media.length)?x.media:(x.image?[{type:'image',path:x.image}]:[]);
-    var hero=document.querySelector('.exh-hero');
-    if(media.length&&hero){
-      hero.style.background='#ecebe8';
-      XHSCarousel.mount(hero,media);
-    }
+    XHSExhibition.render(x,main);
   }).catch(function(){ /* keep demo content if the API is unreachable */ });
 })();
 </script>

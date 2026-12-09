@@ -828,6 +828,7 @@ footer{
 
 </script>
 
+<script src="xhs-hero.js"></script>
 <!-- ============================================================
      DYNAMIC HOMEPAGE — hero + newest exhibitions/acquire/writings
      from the local CMS. Falls back to the hardcoded content above
@@ -854,9 +855,7 @@ footer{
     if(s.heroImage){
       var img=document.querySelector('.hero-img');
       if(img){
-        img.style.backgroundImage="url('"+s.heroImage+"')";
-        img.style.backgroundSize='cover';
-        img.style.backgroundPosition='center';
+        img.insertAdjacentHTML('afterbegin',XHS.heroImg(s.heroImage,s.heroPos,''));
         var lbl=document.querySelector('.hero-placeholder-label');
         if(lbl) lbl.style.display='none';
       }
@@ -877,7 +876,7 @@ footer{
       var statusCls=x.status==='current'?'exh-status':'exh-status muted';
       var statusLabel=x.status?x.status.charAt(0).toUpperCase()+x.status.slice(1):'';
       var inner=x.image
-        ? '<div class="img"><div style="position:absolute;inset:0;background-image:url(\''+esc(x.image)+'\');background-size:cover;background-position:center;"></div></div>'
+        ? '<div class="img"><div style="position:absolute;inset:0;overflow:hidden;">'+XHS.heroImg(x.image,x.heroPos,'')+'</div></div>'
         : '<div class="img"><div class="'+EXH_GRAD[i%EXH_GRAD.length]+'"></div></div>';
       var sub=[ [x.venue,x.location].filter(Boolean).join(', '), x.dateLabel ].filter(Boolean).join('<br>');
       return '<a class="exh-card '+span+' reveal in" href="exhibition-detail.html?ex='+esc(x.slug||x.id)+'">'+inner+

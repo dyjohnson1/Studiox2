@@ -40,6 +40,7 @@ try {
   }
 } catch (e) { /* diagnostics only */ }
 auth.seedDefaultAdmin();
+if (exhibitionsRoutes.migrate()) console.log('[migrate] Upgraded exhibitions to the works/views format.');
 
 const app = express();
 

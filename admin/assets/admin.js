@@ -253,5 +253,150 @@
     return new URLSearchParams(window.location.search).get(name);
   }
 
-  window.Admin = { API, requireSession, renderBar, showMsg, escapeHtml, qs, createMediaManager };
+  // ---------------------------------------------------------------------------
+  // Reposition frame: drag an image inside a frame and zoom, with live previews
+  // of every other frame the image appears in. Non-destructive: stores the path
+  // plus a focal point (x, y in %) and zoom; the original file is untouched.
+  // The CSS below is identical to what the public site uses.
+  //
+  //   const rp = Admin.createRepositioner({
+  //     mount, maxSize: 2400, onError,
+  //     frames: [{ label, ratio, width, main: true }, { label, ratio, width }, ...]
+  //   });
+  //   rp.set({ path, x, y, zoom }); rp.get() -> {path,x,y,zoom} | null
+  // ---------------------------------------------------------------------------
+  function posStyle(p) {
+    const x = p.x, y = p.y, z = p.zoom;
+    return 'width:100%;height:100%;object-fit:cover;display:block;object-position:' + x + '% ' + y +
+      '%;transform:scale(' + z + ');transform-origin:' + x + '% ' + y + '%;';
+  }
+
+  function createRepositioner(opts) {
+    const mount = opts.mount;
+    const frames = opts.frames;
+    const mainFrame = frames.find((f) => f.main) || frames[0];
+    const others = frames.filter((f) => f !== mainFrame);
+    const onError = opts.onError || function () {};
+    let st = null; // { path, x, y, zoom }
+    let natural = null; // { w, h } of the image, for drag math
+
+    mount.innerHTML =
+      '<div class="rp">' +
+        '<div class="rp-main">' +
+          '<div class="rp-label">' + escapeHtml(mainFrame.label) + ' <span>(drag the image to move it)</span></div>' +
+          '<div class="rp-frame" style="width:' + mainFrame.width + 'px;aspect-ratio:' + mainFrame.ratio + ';"></div>' +
+          '<div class="rp-zoom"><span>Zoom</span><input type="range" min="100" max="300" step="1" value="100"><span class="rp-zv">100%</span></div>' +
+          '<div class="rp-actions">' +
+            '<label class="btn small secondary rp-choose">Choose image<input type="file" accept="image/jpeg,image/png,image/webp" hidden></label>' +
+            '<button type="button" class="btn small secondary rp-reset">Reset position</button>' +
+            '<button type="button" class="btn small danger rp-remove">Remove</button>' +
+            '<span class="rp-status"></span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="rp-previews">' + others.map((f, i) =>
+          '<div class="rp-pv"><div class="rp-label">' + escapeHtml(f.label) + '</div>' +
+          '<div class="rp-pframe" data-i="' + i + '" style="width:' + f.width + 'px;aspect-ratio:' + f.ratio + ';"></div></div>'
+        ).join('') + '</div>' +
+      '</div>';
+
+    const frameEl = mount.querySelector('.rp-frame');
+    const zoomEl = mount.querySelector('.rp-zoom input');
+    const zoomVal = mount.querySelector('.rp-zv');
+    const statusEl = mount.querySelector('.rp-status');
+    const previewEls = mount.querySelectorAll('.rp-pframe');
+
+    function render() {
+      const html = (s) => '<img src="' + escapeHtml(s.path) + '" alt="" draggable="false" style="' + posStyle(s) + '">';
+      if (!st) {
+        frameEl.innerHTML = '<div class="rp-empty">No image yet. Choose one to position it.</div>';
+        previewEls.forEach((el) => { el.innerHTML = ''; });
+        frameEl.classList.remove('has-img');
+        zoomEl.disabled = true;
+        return;
+      }
+      frameEl.classList.add('has-img');
+      zoomEl.disabled = false;
+      frameEl.innerHTML = html(st) + '<div class="rp-grid"></div>';
+      previewEls.forEach((el) => { el.innerHTML = html(st); });
+      zoomEl.value = Math.round(st.zoom * 100);
+      zoomVal.textContent = Math.round(st.zoom * 100) + '%';
+    }
+
+    function loadNatural(path) {
+      natural = null;
+      const im = new Image();
+      im.onload = () => { natural = { w: im.naturalWidth, h: im.naturalHeight }; };
+      im.src = path;
+    }
+
+    // --- drag to move ---
+    let drag = null;
+    frameEl.addEventListener('pointerdown', (e) => {
+      if (!st || !natural) return;
+      const fw = frameEl.clientWidth, fh = frameEl.clientHeight;
+      const s = Math.max(fw / natural.w, fh / natural.h);
+      drag = {
+        sx: e.clientX, sy: e.clientY, x0: st.x, y0: st.y,
+        ow: natural.w * s - fw, oh: natural.h * s - fh,
+      };
+      frameEl.setPointerCapture(e.pointerId);
+      frameEl.classList.add('dragging');
+    });
+    frameEl.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const clamp = (v) => Math.min(100, Math.max(0, v));
+      if (drag.ow > 1) st.x = Math.round(clamp(drag.x0 - ((e.clientX - drag.sx) / drag.ow) * 100) * 10) / 10;
+      if (drag.oh > 1) st.y = Math.round(clamp(drag.y0 - ((e.clientY - drag.sy) / drag.oh) * 100) * 10) / 10;
+      render();
+    });
+    const endDrag = () => { drag = null; frameEl.classList.remove('dragging'); };
+    frameEl.addEventListener('pointerup', endDrag);
+    frameEl.addEventListener('pointercancel', endDrag);
+
+    // --- zoom ---
+    zoomEl.addEventListener('input', () => {
+      if (!st) return;
+      st.zoom = parseInt(zoomEl.value, 10) / 100;
+      render();
+    });
+
+    // --- buttons ---
+    mount.querySelector('.rp-reset').addEventListener('click', () => {
+      if (!st) return;
+      st.x = 50; st.y = 50; st.zoom = 1; render();
+    });
+    mount.querySelector('.rp-remove').addEventListener('click', () => { st = null; natural = null; render(); });
+
+    // --- upload (larger max size so big frames stay sharp) ---
+    mount.querySelector('.rp-choose input').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      statusEl.textContent = 'Uploading…';
+      try {
+        const fd = new FormData();
+        fd.append('media', file);
+        const res = await API.upload('/api/upload?max=' + (opts.maxSize || 2400), fd);
+        st = { path: res.path, x: 50, y: 50, zoom: 1 };
+        loadNatural(res.path);
+        statusEl.textContent = '';
+        render();
+      } catch (err) {
+        statusEl.textContent = '';
+        onError(err.message);
+      }
+      e.target.value = '';
+    });
+
+    render();
+    return {
+      set(h) {
+        st = h && h.path ? { path: h.path, x: +h.x, y: +h.y, zoom: +h.zoom || 1 } : null;
+        if (st) { if (!Number.isFinite(st.x)) st.x = 50; if (!Number.isFinite(st.y)) st.y = 50; loadNatural(st.path); }
+        render();
+      },
+      get() { return st ? { path: st.path, x: st.x, y: st.y, zoom: st.zoom } : null; },
+    };
+  }
+
+  window.Admin = { API, requireSession, renderBar, showMsg, escapeHtml, qs, createMediaManager, createRepositioner };
 })();
