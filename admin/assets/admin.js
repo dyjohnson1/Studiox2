@@ -283,7 +283,7 @@
     mount.innerHTML =
       '<div class="rp">' +
         '<div class="rp-main">' +
-          '<div class="rp-label">' + escapeHtml(mainFrame.label) + ' <span>(drag the image to move it)</span></div>' +
+          '<div class="rp-label">' + escapeHtml(mainFrame.label) + ' <span>(drag the image to move it; drag the phone preview to set left/right)</span></div>' +
           '<div class="rp-frame" style="width:' + mainFrame.width + 'px;aspect-ratio:' + mainFrame.ratio + ';"></div>' +
           '<div class="rp-zoom"><span>Zoom</span><input type="range" min="100" max="300" step="1" value="100"><span class="rp-zv">100%</span></div>' +
           '<div class="rp-actions">' +
@@ -295,7 +295,7 @@
         '</div>' +
         '<div class="rp-previews">' + others.map((f, i) =>
           '<div class="rp-pv"><div class="rp-label">' + escapeHtml(f.label) + '</div>' +
-          '<div class="rp-pframe" data-i="' + i + '" style="width:' + f.width + 'px;aspect-ratio:' + f.ratio + ';"></div></div>'
+          '<div class="rp-pframe" data-i="' + i + '" style="touch-action:none;cursor:grab;width:' + f.width + 'px;aspect-ratio:' + f.ratio + ';"></div></div>'
         ).join('') + '</div>' +
       '</div>';
 
@@ -329,35 +329,41 @@
       im.src = path;
     }
 
-    // --- drag to move ---
-    let drag = null;
+    // --- drag to move (works in the main frame and in every preview frame) ---
     // The picture is positioned by object-position (x,y) and then scaled about the same
     // point, so a 1% change in x moves the picture by (zoom*overflow + frame*(zoom-1))/100 px.
     // Dividing the pointer movement by that keeps the picture under your finger at any zoom.
-    frameEl.addEventListener('pointerdown', (e) => {
-      if (!st || !natural) return;
-      const fw = frameEl.clientWidth, fh = frameEl.clientHeight;
-      const s = Math.max(fw / natural.w, fh / natural.h);
-      const z = st.zoom;
-      drag = {
-        sx: e.clientX, sy: e.clientY, x0: st.x, y0: st.y,
-        kx: z * Math.max(0, natural.w * s - fw) + fw * (z - 1),
-        ky: z * Math.max(0, natural.h * s - fh) + fh * (z - 1),
-      };
-      frameEl.setPointerCapture(e.pointerId);
-      frameEl.classList.add('dragging');
-      e.preventDefault();
-    });
-    frameEl.addEventListener('pointermove', (e) => {
-      if (!drag) return;
-      const clamp = (v) => Math.min(100, Math.max(0, v));
-      if (drag.kx > 1) st.x = Math.round(clamp(drag.x0 - ((e.clientX - drag.sx) / drag.kx) * 100) * 10) / 10;
-      if (drag.ky > 1) st.y = Math.round(clamp(drag.y0 - ((e.clientY - drag.sy) / drag.ky) * 100) * 10) / 10;
-      render();
-    });
-    const endDrag = () => { drag = null; frameEl.classList.remove('dragging'); };
-    frameEl.addEventListener('pointerup', endDrag);
-    frameEl.addEventListener('pointercancel', endDrag);
+    // Each frame uses its own size, so dragging the narrow phone preview is what lets you
+    // choose the left/right position (a wide frame has no sideways room at 100% zoom).
+    function attachDrag(el) {
+      let drag = null;
+      el.addEventListener('pointerdown', (e) => {
+        if (!st || !natural) return;
+        const fw = el.clientWidth, fh = el.clientHeight;
+        const s = Math.max(fw / natural.w, fh / natural.h);
+        const z = st.zoom;
+        drag = {
+          sx: e.clientX, sy: e.clientY, x0: st.x, y0: st.y,
+          kx: z * Math.max(0, natural.w * s - fw) + fw * (z - 1),
+          ky: z * Math.max(0, natural.h * s - fh) + fh * (z - 1),
+        };
+        el.setPointerCapture(e.pointerId);
+        el.classList.add('dragging');
+        e.preventDefault();
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const clamp = (v) => Math.min(100, Math.max(0, v));
+        if (drag.kx > 1) st.x = Math.round(clamp(drag.x0 - ((e.clientX - drag.sx) / drag.kx) * 100) * 10) / 10;
+        if (drag.ky > 1) st.y = Math.round(clamp(drag.y0 - ((e.clientY - drag.sy) / drag.ky) * 100) * 10) / 10;
+        render();
+      });
+      const end = () => { drag = null; el.classList.remove('dragging'); };
+      el.addEventListener('pointerup', end);
+      el.addEventListener('pointercancel', end);
+    }
+    attachDrag(frameEl);
+    previewEls.forEach(attachDrag);
 
     // --- zoom ---
     zoomEl.addEventListener('input', () => {
