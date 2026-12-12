@@ -64,6 +64,8 @@
       linkTag('/admin/dashboard.html', 'Dashboard', active) +
       linkTag('/admin/hero-form.html', 'Hero', active) +
       linkTag('/admin/exhibition-form.html', 'Exhibitions', active) +
+      linkTag('/admin/installation-form.html', 'Installations', active) +
+      linkTag('/admin/publication-form.html', 'Publications', active) +
       linkTag('/admin/acquire-form.html', 'Acquire', active) +
       linkTag('/admin/series-form.html', 'Series', active) +
       linkTag('/admin/work-form.html', 'Work', active) +

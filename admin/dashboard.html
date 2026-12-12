@@ -12,7 +12,7 @@
 <div class="wrap">
   <div class="page-eyebrow">Studio Administration</div>
   <h1 class="page-title">Dashboard</h1>
-  <p class="page-sub">Manage everything on the site — homepage, exhibitions, acquire, archive, and writings.</p>
+  <p class="page-sub">Manage everything on the site: homepage, exhibitions, installations, acquire, archive, publications and writings.</p>
 
   <div class="msg" id="msg"></div>
   <div class="msg error" id="pwWarn" style="display:none;">
@@ -34,6 +34,13 @@
   </div>
   <div class="item-list" id="exhList"><div class="empty">Loading…</div></div>
 
+  <!-- INSTALLATIONS -->
+  <div class="section-label" style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
+    <span>Installations</span>
+    <a class="btn small" href="/admin/installation-form.html">+ Add Installation</a>
+  </div>
+  <div class="item-list" id="insList"><div class="empty">Loading…</div></div>
+
   <!-- ACQUIRE -->
   <div class="section-label" style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
     <span>Acquire</span>
@@ -54,6 +61,13 @@
     <a class="btn small" href="/admin/work-form.html">+ Add Work</a>
   </div>
   <div class="item-list" id="worksList"><div class="empty">Loading…</div></div>
+
+  <!-- PUBLICATIONS -->
+  <div class="section-label" style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
+    <span>Publications</span>
+    <a class="btn small" href="/admin/publication-form.html">+ Add Publication</a>
+  </div>
+  <div class="item-list" id="pubList"><div class="empty">Loading…</div></div>
 
   <!-- WRITINGS -->
   <div class="section-label" style="display:flex;align-items:center;justify-content:space-between;gap:16px;">
@@ -90,7 +104,7 @@
     }).catch(() => {});
     await Promise.all([
       loadHero(), loadExhibitions(), loadAcquire(),
-      loadSeries().then(loadWorks), loadWritings(),
+      loadSeries().then(loadWorks), loadWritings(), loadInstallations(), loadPublications(),
     ]);
   })();
 
@@ -215,6 +229,37 @@
     } catch (e) { empty(el, 'Failed to load writings.'); }
   }
 
+  async function loadInstallations() {
+    const el = document.getElementById('insList');
+    try {
+      const { installations } = await API.get('/api/installations');
+      if (!installations.length) return empty(el, 'No installations yet.');
+      el.innerHTML = installations.map((x) => row({
+        thumb: x.image, title: x.title,
+        sub: [x.partner, x.location, x.dateLabel || x.year].filter(Boolean).join(' · '),
+        tag: x.type,
+        editHref: '/admin/installation-form.html?id=' + x.id,
+        id: x.id, type: 'installations',
+      })).join('');
+      wireDeletes(el);
+    } catch (e) { empty(el, 'Failed to load installations.'); }
+  }
+
+  async function loadPublications() {
+    const el = document.getElementById('pubList');
+    try {
+      const { publications } = await API.get('/api/publications');
+      if (!publications.length) return empty(el, 'No publications yet.');
+      el.innerHTML = publications.map((x) => row({
+        thumb: x.image, title: x.title,
+        sub: [x.kind, x.pageCount + (x.pageCount === 1 ? ' page' : ' pages'), x.year].filter(Boolean).join(' · '),
+        editHref: '/admin/publication-form.html?id=' + x.id,
+        id: x.id, type: 'publications',
+      })).join('');
+      wireDeletes(el);
+    } catch (e) { empty(el, 'Failed to load publications.'); }
+  }
+
   // Shared delete handler: data-type maps directly to the API path.
   function wireDeletes(container) {
     container.querySelectorAll('button.danger').forEach((btn) => {
@@ -230,6 +275,8 @@
           else if (type === 'exhibitions') await loadExhibitions();
           else if (type === 'acquire') await loadAcquire();
           else if (type === 'writings') await loadWritings();
+          else if (type === 'installations') await loadInstallations();
+          else if (type === 'publications') await loadPublications();
         } catch (e) { showMsg(e.message, 'error'); }
       });
     });

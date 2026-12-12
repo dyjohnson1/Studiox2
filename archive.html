@@ -94,8 +94,26 @@ nav.on-dark .cart-count{background:#fff;color:#111;}
 .cart-count.show{opacity:1;transform:scale(1);}
 nav.menu-open .cart-link{opacity:0;pointer-events:none;}
 nav.menu-open .menu-trigger{max-width:0;opacity:0;pointer-events:none;overflow:hidden;}
-nav.menu-open .menu{max-width:900px;opacity:1;pointer-events:auto;}
+nav.menu-open .menu{max-width:1100px;opacity:1;pointer-events:auto;}
 nav.menu-open .menu-close{max-width:40px;opacity:.85;pointer-events:auto;}
+/* Eight menu items: on mid-size screens hide the wordmark while the menu is open,
+   and below 1060px use the full-screen menu, as on phones. */
+@media(min-width:761px) and (max-width:1320px){
+  nav .menu{gap:26px;}
+  nav.menu-open .wordmark{opacity:0;pointer-events:none;position:absolute;}
+  nav.menu-open .nav-right{margin-left:auto;}
+}
+@media(min-width:761px) and (max-width:1060px){
+  nav .menu{position:fixed;inset:0;flex-direction:column;justify-content:center;align-items:center;
+    gap:8px;background:#fff;max-width:none;width:100vw;height:100vh;opacity:0;pointer-events:none;
+    transition:opacity .5s ease;z-index:200;}
+  nav.menu-open .menu{max-width:none;opacity:1;pointer-events:auto;}
+  nav .menu a{font-family:var(--serif);font-size:32px;font-weight:500;letter-spacing:.01em;
+    text-transform:none;color:#111 !important;opacity:1;padding:10px 0;}
+  .menu-close{position:fixed;top:24px;right:var(--pad);z-index:210;font-size:30px;line-height:1;
+    color:#111 !important;max-width:none;overflow:visible;margin:0;opacity:0;pointer-events:none;}
+  nav.menu-open .menu-close{opacity:.85;pointer-events:auto;}
+}
 nav.nav-solid{
   background:rgba(255,255,255,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
   border-bottom:1px solid rgba(0,0,0,.06);
@@ -257,6 +275,10 @@ footer{
   .arc-item .img{width:100%;aspect-ratio:1;background:#ecebe8;overflow:hidden;position:relative;}
   .arc-item .img > div{position:absolute;inset:0;transition:transform .7s cubic-bezier(.2,.6,.2,1);}
   .arc-item:hover .img > div{transform:scale(1.04);}
+  .arc-item .img.book{background:#f4f3f0;}
+  .arc-item .img.book > div{display:flex;align-items:flex-end;justify-content:center;}
+  .arc-item .img.book img{max-width:72%;max-height:84%;display:block;margin-bottom:8%;box-shadow:0 1px 2px rgba(0,0,0,.06),0 10px 28px rgba(0,0,0,.12);}
+  .arc-item:hover .img.book > div{transform:translateY(-4px);}
   .arc-item .t{font-family:var(--serif);font-style:italic;font-size:17px;font-weight:500;margin-top:12px;}
   .arc-item .m{font-family:var(--sans);font-size:11px;color:var(--light);margin-top:5px;letter-spacing:.02em;line-height:1.5;}
   .arc-item .status-tag{font-family:var(--sans);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--light);margin-top:4px;}
@@ -289,8 +311,10 @@ footer{
     <button class="menu-trigger" id="menuTrigger">Menu</button>
     <div class="menu" id="menu">
       <a href="exhibitions.html">Exhibitions</a>
+      <a href="installations.html">Installations</a>
       <a href="acquire.html">Acquire</a>
       <a href="archive.html" class="active">Archive</a>
+      <a href="publications.html">Publications</a>
       <a href="writings.html">Writings</a>
       <a href="biography.html">Biography</a>
       <a href="contact.html">Contact</a>
@@ -312,11 +336,13 @@ footer{
 
   <div class="controls reveal">
     <div class="filters">
-      <span class="filter-label">Medium</span>
+      <span class="filter-label">Type</span>
       <button class="filter-btn active" data-medium="all">All</button>
       <button class="filter-btn" data-medium="painting">Painting</button>
       <button class="filter-btn" data-medium="sculpture">Sculpture</button>
       <button class="filter-btn" data-medium="works-on-paper">Works on Paper</button>
+      <button class="filter-btn" data-medium="publications">Publications</button>
+      <button class="filter-btn" data-medium="installations">Installations</button>
     </div>
     <div style="display:flex;gap:24px;align-items:center;flex-wrap:wrap;">
       <div class="search">
@@ -421,8 +447,10 @@ footer{
     <div class="footer-col">
       <h5>Explore</h5>
       <a href="exhibitions.html">Exhibitions</a>
+      <a href="installations.html">Installations</a>
       <a href="acquire.html">Acquire</a>
       <a href="archive.html">Archive</a>
+      <a href="publications.html">Publications</a>
       <a href="writings.html">Writings</a>
     </div>
     <div class="footer-col">
@@ -579,6 +607,8 @@ footer{
   // reveal observer for year view items when shown
 </script>
 
+<script src="xhs-hero.js"></script>
+<script src="xhs-collections.js"></script>
 <!-- ============================================================
      DYNAMIC ARCHIVE — loads series/works from the local CMS API.
      Falls back silently to the hardcoded content above if the API
@@ -712,17 +742,88 @@ footer{
     }
   }
 
-  fetch('/api/public/series')
-    .then(function (r) { if (!r.ok) throw new Error('no api'); return r.json(); })
-    .then(function (sData) {
-      return fetch('/api/public/works')
-        .then(function (r) { if (!r.ok) throw new Error('no api'); return r.json(); })
-        .then(function (wData) {
-          var series = (sData && sData.series) || [];
-          var works = (wData && wData.works) || [];
-          // Only take over the page if the CMS actually has content.
-          if (works.length) render(series, works);
-        });
+  // ---- Publications and Installations (added to both views) ----
+  function pubCard(p) {
+    var src = window.XHSC ? XHSC.coverSrc(p) : p.image;
+    return '<a class="arc-item" data-medium="publications" href="publication.html?p=' + encodeURIComponent(p.slug || p.id) + '">' +
+      '<div class="img book"><div>' + (src ? '<img src="' + esc(src) + '" alt="" loading="lazy">' : '') + '</div></div>' +
+      '<div class="t">' + esc(p.title) + '</div><div class="m">' + esc(window.XHSC ? XHSC.pubMeta(p) : '') + '</div></a>';
+  }
+  function insCard(x) {
+    var img = x.image && window.XHSC ? XHSC.posImg(x.image, x.heroPos) : '';
+    var meta = [window.XHSC ? XHSC.TYPE_LABEL[x.type] : x.type, x.partner, x.year].filter(Boolean).join(' · ');
+    return '<a class="arc-item" data-medium="installations" href="installation.html?i=' + encodeURIComponent(x.slug || x.id) + '">' +
+      '<div class="img"><div>' + img + '</div></div>' +
+      '<div class="t">' + esc(x.title) + '</div><div class="m">' + esc(meta) + '</div></a>';
+  }
+  function rangeOf(list) {
+    var ys = list.map(function (x) { return x.year; }).filter(Boolean);
+    if (!ys.length) return '';
+    var a = Math.min.apply(null, ys), b = Math.max.apply(null, ys);
+    return a === b ? String(a) : a + ' — ' + b;
+  }
+  function block(title, list, unit, card) {
+    return '<div class="series-block reveal in"><div class="series-head"><h2>' + esc(title) + '</h2>' +
+      '<span class="yrs">' + esc(rangeOf(list)) + '</span><span class="count">' + list.length + ' ' + unit + (list.length === 1 ? '' : 's') + '</span>' +
+      '</div><div class="arc-grid">' + list.map(card).join('') + '</div></div>';
+  }
+  function countText(grid) {
+    var c = { w: 0, p: 0, i: 0 };
+    [].forEach.call(grid.querySelectorAll('.arc-item'), function (a) {
+      var m = a.getAttribute('data-medium');
+      if (m === 'publications') c.p++; else if (m === 'installations') c.i++; else c.w++;
+    });
+    var parts = [];
+    if (c.w) parts.push(c.w + (c.w === 1 ? ' work' : ' works'));
+    if (c.p) parts.push(c.p + (c.p === 1 ? ' publication' : ' publications'));
+    if (c.i) parts.push(c.i + (c.i === 1 ? ' installation' : ' installations'));
+    return parts.join(' · ');
+  }
+  // Year view: drop each item into its year (creating the year if needed).
+  function addToYears(yearView, items) {
+    items.forEach(function (it) {
+      var y = it.year ? String(it.year) : 'Undated';
+      var blocks = [].slice.call(yearView.querySelectorAll('.series-block'));
+      var b = blocks.filter(function (el) { var h = el.querySelector('h2'); return h && h.textContent.trim() === y; })[0];
+      if (!b) {
+        b = document.createElement('div');
+        b.className = 'series-block';
+        b.innerHTML = '<div class="series-head"><h2>' + esc(y) + '</h2><span class="count"></span></div><div class="arc-grid"></div>';
+        var after = blocks.filter(function (el) {
+          var t = (el.querySelector('h2') || {}).textContent || '';
+          return y === 'Undated' ? false : (t.trim() === 'Undated' || Number(t) < Number(y));
+        })[0];
+        if (after) yearView.insertBefore(b, after); else yearView.appendChild(b);
+      }
+      b.querySelector('.arc-grid').insertAdjacentHTML('beforeend', it.html);
+      var cnt = b.querySelector('.count'); if (cnt) cnt.textContent = countText(b.querySelector('.arc-grid'));
+    });
+  }
+  function addExtras(pubs, ins) {
+    var seriesView = document.getElementById('seriesView');
+    var yearView = document.getElementById('yearView');
+    if (!seriesView || !yearView || (!pubs.length && !ins.length)) return;
+    var html = '';
+    if (pubs.length) html += block('Publications', pubs, 'book', pubCard);
+    if (ins.length) html += block('Installations', ins, 'project', insCard);
+    seriesView.insertAdjacentHTML('beforeend', html);
+    addToYears(yearView, pubs.map(function (p) { return { year: p.year, html: pubCard(p) }; })
+      .concat(ins.map(function (x) { return { year: x.year, html: insCard(x) }; })));
+    var search = document.getElementById('arcSearch');
+    if (search) search.dispatchEvent(new Event('input'));
+  }
+
+  function getJSON(u) {
+    return fetch(u).then(function (r) { if (!r.ok) throw new Error('no api'); return r.json(); });
+  }
+  var soft = function (u) { return getJSON(u).catch(function () { return {}; }); };
+  Promise.all([getJSON('/api/public/series'), getJSON('/api/public/works'), soft('/api/public/publications'), soft('/api/public/installations')])
+    .then(function (r) {
+      var series = (r[0] && r[0].series) || [];
+      var works = (r[1] && r[1].works) || [];
+      // Only take over the works if the CMS actually has some.
+      if (works.length) render(series, works);
+      addExtras((r[2] && r[2].publications) || [], (r[3] && r[3].installations) || []);
     })
     .catch(function () { /* keep hardcoded fallback content */ });
 })();

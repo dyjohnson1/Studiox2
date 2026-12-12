@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Publication — XHS Admin</title>
+<link rel="stylesheet" href="/admin/assets/admin.css">
+<style>
+  .pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:14px;margin-top:14px;}
+  .pg{position:relative;}
+  .pg .pt{position:relative;aspect-ratio:3/4;background:#ecebe8;overflow:hidden;border:1px solid var(--line);}
+  .pg .pt img{width:100%;height:100%;object-fit:contain;display:block;background:#fff;}
+  .pg .pn{font-size:11px;color:var(--gray);margin-top:5px;display:flex;justify-content:space-between;align-items:center;}
+  .pg .pn button{border:0;background:none;cursor:pointer;color:var(--gray);font-size:13px;padding:0 3px;}
+  .pg .pn button:hover{color:var(--black);}
+  .pg.cover-pick .pt{outline:2px solid var(--black);}
+  .page-tools{display:flex;gap:10px;flex-wrap:wrap;align-items:center;}
+  .progress{height:3px;background:#e7e5e0;margin-top:14px;display:none;}
+  .progress i{display:block;height:100%;width:0;background:var(--black);transition:width .2s ease;}
+  .cover-box{display:flex;gap:18px;align-items:flex-start;}
+  .cover-box .ct{width:120px;aspect-ratio:3/4;background:#ecebe8;border:1px solid var(--line);overflow:hidden;flex:none;}
+  .cover-box .ct img{width:100%;height:100%;object-fit:cover;display:block;}
+</style>
+</head>
+<body>
+<div class="admin-bar" id="adminBar"></div>
+
+<div class="wrap" style="max-width:1040px;">
+  <div class="page-eyebrow">Publications</div>
+  <h1 class="page-title" id="pageTitle">Add Publication</h1>
+  <p class="page-sub">Artist books and catalogs. Readers turn the pages on the site; the PDF itself is never published or downloadable.</p>
+
+  <div class="msg" id="msg"></div>
+
+  <form id="pubForm">
+    <div class="card">
+      <div class="field">
+        <label for="title">Title</label>
+        <input type="text" id="title" maxlength="200" required>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="kind">Kind</label>
+          <input type="text" id="kind" maxlength="60" list="kinds" placeholder="Artist book">
+          <datalist id="kinds"><option value="Artist book"><option value="Catalog"><option value="Zine"><option value="Monograph"></datalist>
+          <div class="hint">Shown under the title, e.g. “Artist book · 64 pages · 2026”.</div>
+        </div>
+        <div class="field" style="max-width:160px;">
+          <label for="year">Year</label>
+          <select id="year"></select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="description">Short description</label>
+        <textarea id="description" maxlength="3000" rows="4" placeholder="One or two sentences about the book."></textarea>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="exhibitionId">Related exhibition (optional)</label>
+          <select id="exhibitionId"><option value="">None</option></select>
+          <div class="hint">Adds a “Read the publication” link on that exhibition’s page.</div>
+        </div>
+        <div class="field">
+          <label>Desktop reading</label>
+          <div class="checks"><label><input type="checkbox" id="spreads" checked> Show facing pages side by side</label></div>
+          <div class="hint">Turn off for books meant to be read one page at a time. Phones always show one page.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="font-family:var(--serif);font-size:24px;font-weight:500;margin-bottom:4px;">Pages</h3>
+      <p class="hint" style="margin:0 0 16px;">Upload the book as a PDF and each page becomes an image, right here in your browser. The PDF is not uploaded. You can also add page images (JPG or PNG) one by one, reorder, or remove pages.</p>
+      <div class="page-tools">
+        <label class="btn small">Upload PDF<input type="file" id="pdfInput" accept="application/pdf" hidden></label>
+        <label class="btn small secondary">Add page images<input type="file" id="imgInput" accept="image/jpeg,image/png,image/webp" multiple hidden></label>
+        <button type="button" class="btn small danger" id="clearPages">Remove all pages</button>
+        <span class="uploading" id="pageStatus"></span>
+      </div>
+      <div class="progress" id="progress"><i></i></div>
+      <div class="pages" id="pages"></div>
+      <div class="hint" id="pagesEmpty">No pages yet.</div>
+    </div>
+
+    <div class="card">
+      <h3 style="font-family:var(--serif);font-size:24px;font-weight:500;margin-bottom:4px;">Cover</h3>
+      <p class="hint" style="margin:0 0 16px;">Shown on the Publications page and in the Archive. If empty, the first page is used.</p>
+      <div class="cover-box">
+        <div class="ct" id="coverThumb"></div>
+        <div class="page-tools">
+          <label class="btn small secondary">Choose cover image<input type="file" id="coverInput" accept="image/jpeg,image/png,image/webp" hidden></label>
+          <button type="button" class="btn small secondary" id="coverFromFirst">Use first page</button>
+          <button type="button" class="btn small danger" id="coverRemove">Remove</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="submit" class="btn" id="saveBtn">Save Publication</button>
+      <a class="btn secondary" href="/admin/dashboard.html">Cancel</a>
+    </div>
+  </form>
+</div>
+
+<script src="/admin/assets/admin.js"></script>
+<script>
+  const { API, requireSession, renderBar, showMsg, escapeHtml: esc, qs } = window.Admin;
+  const editId = qs('id');
+  const MAX_PAGES = 400;
+  const PAGE_PX = 2000;          // long side of each page image
+  let pages = [];                // [{path, thumb, w, h}]
+  let cover = null;              // path or null
+  let busy = false;
+
+  (async function init() {
+    const user = await requireSession();
+    if (!user) return;
+    renderBar('publications', user);
+    let opts = '<option value="">—</option>';
+    for (let y = 2030; y >= 1990; y--) opts += '<option value="' + y + '">' + y + '</option>';
+    document.getElementById('year').innerHTML = opts;
+    try {
+      const { exhibitions } = await API.get('/api/exhibitions');
+      document.getElementById('exhibitionId').insertAdjacentHTML('beforeend',
+        exhibitions.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.title) + '</option>').join(''));
+    } catch (e) { /* list is optional */ }
+    if (editId) await loadExisting();
+    renderPages(); renderCover();
+    wire();
+  })();
+
+  window.addEventListener('beforeunload', (e) => { if (busy) { e.preventDefault(); e.returnValue = ''; } });
+
+  function setBusy(on, text) {
+    busy = on;
+    document.getElementById('pageStatus').textContent = text || '';
+    document.getElementById('saveBtn').disabled = on;
+    document.getElementById('progress').style.display = on ? 'block' : 'none';
+    if (!on) setProgress(0);
+  }
+  function setProgress(f) { document.querySelector('#progress i').style.width = Math.round(f * 100) + '%'; }
+
+  // ---------- pages ----------
+  function renderPages() {
+    const el = document.getElementById('pages');
+    el.innerHTML = pages.map((p, i) =>
+      '<div class="pg"><div class="pt"><img src="' + esc(p.thumb || p.path) + '" alt="" loading="lazy"></div>' +
+      '<div class="pn"><span>' + (i + 1) + '</span><span>' +
+      (i > 0 ? '<button type="button" title="Move earlier" data-act="left" data-i="' + i + '">‹</button>' : '') +
+      (i < pages.length - 1 ? '<button type="button" title="Move later" data-act="right" data-i="' + i + '">›</button>' : '') +
+      '<button type="button" title="Remove page" data-act="del" data-i="' + i + '">✕</button></span></div></div>'
+    ).join('');
+    document.getElementById('pagesEmpty').style.display = pages.length ? 'none' : 'block';
+    document.getElementById('clearPages').style.display = pages.length ? '' : 'none';
+  }
+
+  async function uploadBlob(blob, name, max) {
+    const fd = new FormData();
+    fd.append('media', blob, name);
+    return API.upload('/api/upload?max=' + max, fd);
+  }
+
+  // Run tasks with limited concurrency, keeping results in order.
+  async function pool(n, tasks, onDone) {
+    const out = new Array(tasks.length);
+    let next = 0, done = 0;
+    async function worker() {
+      while (next < tasks.length) {
+        const i = next++;
+        out[i] = await tasks[i]();
+        onDone(++done, tasks.length);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(n, tasks.length) }, worker));
+    return out;
+  }
+
+  async function loadPdfjs() {
+    const lib = await import('/admin/assets/vendor/pdfjs/pdf.min.mjs');
+    lib.GlobalWorkerOptions.workerSrc = '/admin/assets/vendor/pdfjs/pdf.worker.min.mjs';
+    return lib;
+  }
+
+  async function addPdf(file) {
+    if (pages.length && !confirm('Add the PDF pages after the ' + pages.length + ' pages already here?\n\nTo replace them instead, click Cancel, then “Remove all pages” first.')) return;
+    setBusy(true, 'Opening PDF…');
+    let task = null;
+    try {
+      const lib = await loadPdfjs();
+      task = lib.getDocument({ data: await file.arrayBuffer() });
+      const doc = await task.promise;
+      const room = MAX_PAGES - pages.length;
+      const count = Math.min(doc.numPages, room);
+      if (doc.numPages > room) showMsg('Only the first ' + room + ' pages were added (limit ' + MAX_PAGES + ').', 'error');
+      // Render one page at a time (memory), upload up to 3 at once.
+      const rendered = [];
+      let rendering = Promise.resolve();
+      const tasks = [];
+      for (let n = 1; n <= count; n++) {
+        tasks.push(async () => {
+          const blobInfo = await (rendering = rendering.then(async () => {
+            document.getElementById('pageStatus').textContent = 'Converting page ' + n + ' of ' + count + '…';
+            const page = await doc.getPage(n);
+            const base = page.getViewport({ scale: 1 });
+            const scale = PAGE_PX / Math.max(base.width, base.height);
+            const vp = page.getViewport({ scale });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await page.render({ canvasContext: ctx, viewport: vp }).promise;
+            const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.9));
+            const info = { blob, w: canvas.width, h: canvas.height };
+            canvas.width = canvas.height = 0; page.cleanup();
+            return info;
+          }));
+          const res = await uploadBlob(blobInfo.blob, 'page-' + n + '.jpg', PAGE_PX);
+          return { path: res.path, thumb: res.thumb || null, w: blobInfo.w, h: blobInfo.h };
+        });
+      }
+      const added = await pool(3, tasks, (d, t) => setProgress(d / t));
+      pages = pages.concat(added);
+      renderPages(); renderCover();
+      showMsg(added.length + ' pages added. Click “Save Publication” to keep them.', 'success');
+    } catch (err) {
+      showMsg('Could not read that PDF: ' + (err && err.message ? err.message : err), 'error');
+    } finally {
+      if (task) task.destroy().catch(() => {}); // free memory; never fatal
+      setBusy(false);
+    }
+  }
+
+  async function addImages(files) {
+    files = [...files].slice(0, MAX_PAGES - pages.length);
+    if (!files.length) return;
+    setBusy(true, 'Uploading…');
+    try {
+      const tasks = files.map((f) => async () => {
+        const dims = await new Promise((r) => { const im = new Image(); im.onload = () => { r({ w: im.naturalWidth, h: im.naturalHeight }); URL.revokeObjectURL(im.src); }; im.onerror = () => r({ w: null, h: null }); im.src = URL.createObjectURL(f); });
+        const res = await uploadBlob(f, f.name, PAGE_PX);
+        return { path: res.path, thumb: res.thumb || null, w: dims.w, h: dims.h };
+      });
+      const added = await pool(3, tasks, (d, t) => { setProgress(d / t); document.getElementById('pageStatus').textContent = 'Uploading ' + d + ' of ' + t + '…'; });
+      pages = pages.concat(added);
+      renderPages(); renderCover();
+    } catch (err) { showMsg(err.message, 'error'); }
+    finally { setBusy(false); }
+  }
+
+  // ---------- cover ----------
+  function renderCover() {
+    const src = cover || (pages[0] && (pages[0].thumb || pages[0].path));
+    document.getElementById('coverThumb').innerHTML = src ? '<img src="' + esc(src) + '" alt="">' : '';
+    document.getElementById('coverRemove').style.display = cover ? '' : 'none';
+  }
+
+  function wire() {
+    document.getElementById('pdfInput').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) addPdf(f); });
+    document.getElementById('imgInput').addEventListener('change', (e) => { const f = e.target.files; addImages(f).then(() => { e.target.value = ''; }); });
+    document.getElementById('clearPages').addEventListener('click', () => {
+      if (!confirm('Remove all ' + pages.length + ' pages? (Nothing is deleted until you save.)')) return;
+      pages = []; renderPages(); renderCover();
+    });
+    document.getElementById('pages').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      const i = +b.dataset.i, a = b.dataset.act;
+      if (a === 'del') pages.splice(i, 1);
+      else if (a === 'left' && i > 0) [pages[i - 1], pages[i]] = [pages[i], pages[i - 1]];
+      else if (a === 'right' && i < pages.length - 1) [pages[i + 1], pages[i]] = [pages[i], pages[i + 1]];
+      renderPages(); renderCover();
+    });
+    document.getElementById('coverInput').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      setBusy(true, 'Uploading cover…');
+      try { cover = (await uploadBlob(f, f.name, 1600)).path; renderCover(); }
+      catch (err) { showMsg(err.message, 'error'); }
+      finally { setBusy(false); }
+    });
+    // "Use first page" just clears the separate cover; the site falls back to page 1.
+    document.getElementById('coverFromFirst').addEventListener('click', () => { cover = null; renderCover(); });
+    document.getElementById('coverRemove').addEventListener('click', () => { cover = null; renderCover(); });
+    document.getElementById('pubForm').addEventListener('submit', save);
+  }
+
+  // ---------- load / save ----------
+  async function loadExisting() {
+    try {
+      const { item: x } = await API.get('/api/publications/' + editId);
+      document.getElementById('pageTitle').textContent = 'Edit Publication';
+      document.getElementById('title').value = x.title || '';
+      document.getElementById('kind').value = x.kind || '';
+      document.getElementById('year').value = x.year || '';
+      document.getElementById('description').value = x.description || '';
+      document.getElementById('exhibitionId').value = x.exhibitionId || '';
+      document.getElementById('spreads').checked = x.spreads !== false;
+      pages = (x.pages || []).map((p) => ({ path: p.path, thumb: p.thumb || null, w: p.w, h: p.h }));
+      cover = x.cover || null;
+    } catch (e) { showMsg('Could not load publication: ' + e.message, 'error'); }
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    if (busy) return;
+    const payload = {
+      title: document.getElementById('title').value.trim(),
+      kind: document.getElementById('kind').value.trim(),
+      year: document.getElementById('year').value || null,
+      description: document.getElementById('description').value.trim(),
+      exhibitionId: document.getElementById('exhibitionId').value || null,
+      spreads: document.getElementById('spreads').checked,
+      cover,
+      pages,
+    };
+    if (!payload.title) return showMsg('Title is required.', 'error');
+    if (!pages.length) return showMsg('Add at least one page (upload a PDF or page images).', 'error');
+    try {
+      if (editId) {
+        await API.put('/api/publications/' + editId, payload);
+        showMsg('Publication updated.', 'success');
+      } else {
+        const { item } = await API.post('/api/publications', payload);
+        showMsg('Publication created.', 'success');
+        setTimeout(() => { window.location.href = '/admin/publication-form.html?id=' + item.id; }, 700);
+      }
+    } catch (err) { showMsg(err.message, 'error'); }
+  }
+</script>
+</body>
+</html>

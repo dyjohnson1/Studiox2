@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Installation — XHS Admin</title>
+<link rel="stylesheet" href="/admin/assets/admin.css">
+<style>
+  .view{width:140px;}
+  .view .vt{width:140px;height:105px;}
+</style>
+</head>
+<body>
+<div class="admin-bar" id="adminBar"></div>
+
+<div class="wrap" style="max-width:1040px;">
+  <div class="page-eyebrow">Installations</div>
+  <h1 class="page-title" id="pageTitle">Add Installation</h1>
+  <p class="page-sub">Workshops, community projects, public and research work.</p>
+
+  <div class="msg" id="msg"></div>
+
+  <form id="insForm">
+    <div class="card">
+      <div class="field">
+        <label for="title">Title</label>
+        <input type="text" id="title" maxlength="200" required>
+      </div>
+      <div class="field">
+        <label>Type</label>
+        <div class="radios" id="type">
+          <label><input type="radio" name="type" value="workshop" checked> Workshop</label>
+          <label><input type="radio" name="type" value="community"> Community</label>
+          <label><input type="radio" name="type" value="public"> Public</label>
+          <label><input type="radio" name="type" value="research"> Research</label>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="partner">Partner</label>
+          <input type="text" id="partner" maxlength="200" placeholder="Organization or institution">
+        </div>
+        <div class="field">
+          <label for="location">Location</label>
+          <input type="text" id="location" maxlength="200" placeholder="City or venue">
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="dateLabel">Dates</label>
+          <input type="text" id="dateLabel" maxlength="100" placeholder="June — August 2025">
+          <div class="hint">Free text, exactly as it should appear.</div>
+        </div>
+        <div class="field" style="max-width:160px;">
+          <label for="year">Year</label>
+          <select id="year"></select>
+          <div class="hint">For sorting and the Archive.</div>
+        </div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="participants">Participants</label>
+          <input type="text" id="participants" maxlength="200" placeholder="24 students, ages 10–14">
+        </div>
+        <div class="field">
+          <label for="role">Your role</label>
+          <input type="text" id="role" maxlength="200" placeholder="Lead artist, facilitator">
+        </div>
+      </div>
+      <div class="field" style="margin-bottom:0;">
+        <label for="description">Description</label>
+        <textarea id="description" maxlength="8000" rows="8" placeholder="What happened, who took part, and what came of it. Leave a blank line between paragraphs."></textarea>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="font-family:var(--serif);font-size:24px;font-weight:500;margin-bottom:4px;">Main image</h3>
+      <p class="hint" style="margin:0 0 18px;">The large photo at the top of the page and on its card. If empty, the first photo below is used.</p>
+      <div id="rpMount"></div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:6px;flex-wrap:wrap;">
+        <h3 style="font-family:var(--serif);font-size:24px;font-weight:500;">Photos <span style="font-family:var(--sans);font-size:12px;color:var(--light);" id="photoCount">(up to 30)</span></h3>
+      </div>
+      <p class="hint" style="margin:0 0 14px;">Shown as a gallery under the description. Select several at once. Captions are optional.</p>
+      <div class="views" id="photos"></div>
+      <div class="uploading" id="photoStatus"></div>
+    </div>
+
+    <div class="card">
+      <div class="row">
+        <div class="field" style="margin-bottom:0;">
+          <label for="exhibitionId">Related exhibition (optional)</label>
+          <select id="exhibitionId"><option value="">None</option></select>
+        </div>
+        <div class="field" style="margin-bottom:0;">
+          <label for="publicationId">Related publication (optional)</label>
+          <select id="publicationId"><option value="">None</option></select>
+        </div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="submit" class="btn" id="saveBtn">Save Installation</button>
+      <a class="btn secondary" href="/admin/dashboard.html">Cancel</a>
+    </div>
+  </form>
+</div>
+
+<script src="/admin/assets/admin.js"></script>
+<script>
+  const { API, requireSession, renderBar, showMsg, escapeHtml: esc, qs, createRepositioner } = window.Admin;
+  const editId = qs('id');
+  const MAX_PHOTOS = 30;
+  let photos = []; // [{type, path, label}]
+  let rp = null;
+  let uploading = 0;
+
+  (async function init() {
+    const user = await requireSession();
+    if (!user) return;
+    renderBar('installations', user);
+    let opts = '<option value="">—</option>';
+    for (let y = 2030; y >= 1990; y--) opts += '<option value="' + y + '">' + y + '</option>';
+    document.getElementById('year').innerHTML = opts;
+    rp = createRepositioner({
+      mount: document.getElementById('rpMount'),
+      maxSize: 2400,
+      onError: (m) => showMsg(m, 'error'),
+      frames: [
+        { label: 'Page banner', ratio: '21 / 9', width: 640, main: true },
+        { label: 'Card', ratio: '4 / 3', width: 200 },
+        { label: 'Phone banner', ratio: '4 / 3', width: 150 },
+      ],
+    });
+    const [ex, pub] = await Promise.all([
+      API.get('/api/exhibitions').catch(() => ({ exhibitions: [] })),
+      API.get('/api/publications').catch(() => ({ publications: [] })),
+    ]);
+    document.getElementById('exhibitionId').insertAdjacentHTML('beforeend',
+      ex.exhibitions.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.title) + '</option>').join(''));
+    document.getElementById('publicationId').insertAdjacentHTML('beforeend',
+      pub.publications.map((x) => '<option value="' + esc(x.id) + '">' + esc(x.title) + '</option>').join(''));
+    if (editId) await loadExisting();
+    renderPhotos();
+    wire();
+  })();
+
+  function renderPhotos() {
+    const full = photos.length >= MAX_PHOTOS;
+    document.getElementById('photos').innerHTML = photos.map((p, i) => {
+      const media = p.type === 'video'
+        ? '<video src="' + esc(p.path) + '" muted playsinline preload="metadata"></video><span class="media-badge">Video</span>'
+        : '<img src="' + esc(p.path) + '" alt="">';
+      return '<div class="view"><div class="vt">' + media + '</div>' +
+        '<input class="vl" type="text" maxlength="120" placeholder="Caption (optional)" value="' + esc(p.label || '') + '" data-i="' + i + '">' +
+        '<div class="vb"><span>' +
+        (i > 0 ? '<button type="button" title="Move earlier" data-act="left" data-i="' + i + '">‹</button>' : '') +
+        (i < photos.length - 1 ? '<button type="button" title="Move later" data-act="right" data-i="' + i + '">›</button>' : '') +
+        '</span><button type="button" title="Remove" data-act="del" data-i="' + i + '">✕</button></div></div>';
+    }).join('') +
+      '<label class="view-add' + (full ? ' disabled' : '') + '" style="width:140px;height:105px;">+ Add photos<input type="file" id="photoInput" hidden multiple accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></label>';
+    document.getElementById('photoCount').textContent = '(' + photos.length + ' of ' + MAX_PHOTOS + ')';
+  }
+
+  function wire() {
+    const el = document.getElementById('photos');
+    el.addEventListener('input', (e) => { const t = e.target; if (t.classList.contains('vl')) photos[+t.dataset.i].label = t.value; });
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      const i = +b.dataset.i, a = b.dataset.act;
+      if (a === 'del') photos.splice(i, 1);
+      else if (a === 'left' && i > 0) [photos[i - 1], photos[i]] = [photos[i], photos[i - 1]];
+      else if (a === 'right' && i < photos.length - 1) [photos[i + 1], photos[i]] = [photos[i], photos[i + 1]];
+      renderPhotos();
+    });
+    el.addEventListener('change', async (e) => {
+      if (e.target.id !== 'photoInput') return;
+      const files = [...e.target.files].slice(0, MAX_PHOTOS - photos.length);
+      const status = document.getElementById('photoStatus');
+      uploading++; document.getElementById('saveBtn').disabled = true;
+      for (let n = 0; n < files.length; n++) {
+        status.textContent = 'Uploading ' + (n + 1) + ' of ' + files.length + '…';
+        try {
+          const fd = new FormData(); fd.append('media', files[n]);
+          const res = await API.upload('/api/upload', fd);
+          photos.push({ type: res.type || 'image', path: res.path, label: '' });
+          renderPhotos();
+        } catch (err) { showMsg(files[n].name + ': ' + err.message, 'error'); }
+      }
+      status.textContent = '';
+      uploading--; document.getElementById('saveBtn').disabled = uploading > 0;
+    });
+    document.getElementById('insForm').addEventListener('submit', save);
+  }
+
+  async function loadExisting() {
+    try {
+      const { item: x } = await API.get('/api/installations/' + editId);
+      document.getElementById('pageTitle').textContent = 'Edit Installation';
+      ['title', 'partner', 'location', 'dateLabel', 'participants', 'role', 'description'].forEach((k) => {
+        document.getElementById(k).value = x[k] || '';
+      });
+      document.getElementById('year').value = x.year || '';
+      const r = document.querySelector('#type input[value="' + (x.type || 'workshop') + '"]');
+      if (r) r.checked = true;
+      document.getElementById('exhibitionId').value = x.exhibitionId || '';
+      document.getElementById('publicationId').value = x.publicationId || '';
+      rp.set(x.hero || null);
+      photos = (x.photos || []).map((p) => ({ type: p.type, path: p.path, label: p.label || '' }));
+    } catch (e) { showMsg('Could not load installation: ' + e.message, 'error'); }
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    if (uploading) return;
+    const v = (id) => document.getElementById(id).value.trim();
+    const type = document.querySelector('#type input:checked');
+    const payload = {
+      title: v('title'), type: type ? type.value : 'workshop',
+      partner: v('partner'), location: v('location'), dateLabel: v('dateLabel'),
+      year: v('year') || null, participants: v('participants'), role: v('role'),
+      description: v('description'),
+      hero: rp.get(), photos,
+      exhibitionId: v('exhibitionId') || null, publicationId: v('publicationId') || null,
+    };
+    if (!payload.title) return showMsg('Title is required.', 'error');
+    try {
+      if (editId) {
+        await API.put('/api/installations/' + editId, payload);
+        showMsg('Installation updated.', 'success');
+      } else {
+        const { item } = await API.post('/api/installations', payload);
+        showMsg('Installation created.', 'success');
+        setTimeout(() => { window.location.href = '/admin/installation-form.html?id=' + item.id; }, 700);
+      }
+    } catch (err) { showMsg(err.message, 'error'); }
+  }
+</script>
+</body>
+</html>

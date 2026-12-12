@@ -16,6 +16,8 @@ const settingsRoutes = require('./routes/settings');
 const exhibitionsRoutes = require('./routes/exhibitions');
 const acquireRoutes = require('./routes/acquire');
 const writingsRoutes = require('./routes/writings');
+const publicationsRoutes = require('./routes/publications');
+const installationsRoutes = require('./routes/installations');
 
 const ROOT = path.join(__dirname, '..'); // the flat static site lives at project root
 const ADMIN_DIR = path.join(ROOT, 'admin');
@@ -137,6 +139,8 @@ app.use('/api/settings', auth.requireAuth, settingsRoutes);
 app.use('/api/exhibitions', auth.requireAuth, exhibitionsRoutes);
 app.use('/api/acquire', auth.requireAuth, acquireRoutes);
 app.use('/api/writings', auth.requireAuth, writingsRoutes);
+app.use('/api/publications', auth.requireAuth, publicationsRoutes);
+app.use('/api/installations', auth.requireAuth, installationsRoutes);
 
 // ---------- Public read-only API (for the live site) ----------
 // The public archive fetches published content without auth.
@@ -185,6 +189,14 @@ app.get('/api/public/writings', (req, res) => {
   if (req.query.type) writings = writings.filter((w) => w.type === req.query.type);
   writings.sort((a, b) => (a.order || 0) - (b.order || 0));
   res.json({ writings });
+});
+
+app.get('/api/public/publications', (req, res) => {
+  res.json({ publications: publicationsRoutes.publicList() });
+});
+
+app.get('/api/public/installations', (req, res) => {
+  res.json({ installations: installationsRoutes.publicList() });
 });
 
 // Single public writing (by slug or id) — used by writing-detail.html.
