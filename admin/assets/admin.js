@@ -331,22 +331,28 @@
 
     // --- drag to move ---
     let drag = null;
+    // The picture is positioned by object-position (x,y) and then scaled about the same
+    // point, so a 1% change in x moves the picture by (zoom*overflow + frame*(zoom-1))/100 px.
+    // Dividing the pointer movement by that keeps the picture under your finger at any zoom.
     frameEl.addEventListener('pointerdown', (e) => {
       if (!st || !natural) return;
       const fw = frameEl.clientWidth, fh = frameEl.clientHeight;
       const s = Math.max(fw / natural.w, fh / natural.h);
+      const z = st.zoom;
       drag = {
         sx: e.clientX, sy: e.clientY, x0: st.x, y0: st.y,
-        ow: natural.w * s - fw, oh: natural.h * s - fh,
+        kx: z * Math.max(0, natural.w * s - fw) + fw * (z - 1),
+        ky: z * Math.max(0, natural.h * s - fh) + fh * (z - 1),
       };
       frameEl.setPointerCapture(e.pointerId);
       frameEl.classList.add('dragging');
+      e.preventDefault();
     });
     frameEl.addEventListener('pointermove', (e) => {
       if (!drag) return;
       const clamp = (v) => Math.min(100, Math.max(0, v));
-      if (drag.ow > 1) st.x = Math.round(clamp(drag.x0 - ((e.clientX - drag.sx) / drag.ow) * 100) * 10) / 10;
-      if (drag.oh > 1) st.y = Math.round(clamp(drag.y0 - ((e.clientY - drag.sy) / drag.oh) * 100) * 10) / 10;
+      if (drag.kx > 1) st.x = Math.round(clamp(drag.x0 - ((e.clientX - drag.sx) / drag.kx) * 100) * 10) / 10;
+      if (drag.ky > 1) st.y = Math.round(clamp(drag.y0 - ((e.clientY - drag.sy) / drag.ky) * 100) * 10) / 10;
       render();
     });
     const endDrag = () => { drag = null; frameEl.classList.remove('dragging'); };
